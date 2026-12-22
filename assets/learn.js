@@ -423,7 +423,8 @@
       if (s.t === 'write') {
         var ta = qs('#lx-ta');
         ta.oninput = function () { S.p.wb[s.key] = ta.value; save(); btn.disabled = ta.value.trim().length < 15; };
-        btn.onclick = function () { S.p.wb[s.key] = ta.value; var g = addXP(k, ta.value.trim().length >= 40 ? 15 : 8); if (g) flash('Saved to your Playbook +' + g + ' XP', true); setTimeout(go, g ? 450 : 0); };
+        var sent = false;
+        btn.onclick = function () { if (sent) return; sent = true; S.p.wb[s.key] = ta.value; var g = addXP(k, ta.value.trim().length >= 40 ? 15 : 8); if (g) flash('Saved to your Playbook +' + g + ' XP', true); setTimeout(go, g ? 450 : 0); };
         var skip = el('<button class="lx-skip" type="button">Skip for now</button>'); qs('.lx-foot').insertBefore(skip, btn); skip.onclick = go;
       }
       if (s.t === 'task') {
