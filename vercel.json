@@ -2,6 +2,26 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
+      "source": "/academy",
+      "destination": "/learn",
+      "permanent": false
+    },
+    {
+      "source": "/courses",
+      "destination": "/learn",
+      "permanent": false
+    },
+    {
+      "source": "/course",
+      "destination": "/learn",
+      "permanent": false
+    },
+    {
+      "source": "/free",
+      "destination": "/learn",
+      "permanent": false
+    },
+    {
       "source": "/done-for-you",
       "destination": "/brand-launch",
       "permanent": true
