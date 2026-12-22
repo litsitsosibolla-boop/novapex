@@ -5,6 +5,7 @@
      #/l/<id>      a lesson
      #/playbook    everything the learner has written
      #/cert        Foundations certificate
+     #/cert/pro    Pro certificate (Foundations + Pro level, paid)
      #/join        save progress / sign in
      #/in/<link>   redeem a sign-in link
      #/unlock      the full course and coaching
@@ -137,6 +138,8 @@
     return null;
   }
   function foundationDone() { return FOUNDATION.every(function (id) { var m = modById(id); return m && modStats(m).done === m.lessons.length; }); }
+  function proMods() { return modules().filter(function (m) { return m.level === 'pro'; }); }
+  function proDone() { return isPaid() && foundationDone() && proMods().every(function (m) { return modStats(m).done === m.lessons.length; }); }
   function wbFields() {
     // Every Playbook field, in course order, with its source lesson.
     var out = [];
@@ -169,7 +172,7 @@
     if (a) a.onclick = function () {
       var m = qs('.lx-menu'); if (m) { m.remove(); return; }
       m = el('<div class="lx-menu"><p><b>' + esc(S.me.name || 'Your account') + '</b><br><small>' + esc(S.me.email) + '</small><br><small>' + (S.me.owner ? 'Owner: full access' : S.me.paid ? 'Full course' : 'Free account') + '</small></p>' +
-        '<a href="#/playbook">My Playbook</a>' + (foundationDone() ? '<a href="#/cert">My certificate</a>' : '') + '<a href="#/start">Change my interests</a>' +
+        '<a href="#/playbook">My Playbook</a>' + (foundationDone() ? '<a href="#/cert">Foundations certificate</a>' : '') + (proDone() ? '<a href="#/cert/pro">Pro certificate</a>' : '') + '<a href="#/start">Change my interests</a>' +
         (S.me.paid ? '' : '<a href="#/unlock">Unlock the full course</a>') + (S.me.owner ? '<a href="#/admin">Learners (owner)</a>' : '') +
         '<button id="lx-out">Sign out on this device</button></div>');
       a.parentNode.appendChild(m);
@@ -202,7 +205,8 @@
       '<p class="lx-streakline">' + icon('flame') + ' ' + streak() + '-day streak</p></div></div></section>';
 
     if (!S.token) h += '<div class="lx-note">' + icon('user') + '<span>Your progress is only saved on this device. <a href="#/join">Save it to your account</a> so you can carry on from any phone or laptop.</span></div>';
-    if (foundationDone()) h += '<div class="lx-note good">' + icon('award') + '<span>You finished Foundations. <a href="#/cert">Get your certificate</a>.</span></div>';
+    if (proDone()) h += '<div class="lx-note good">' + icon('award') + '<span>You finished the Pro level. <a href="#/cert/pro">Get your Pro certificate</a>.</span></div>';
+    else if (foundationDone()) h += '<div class="lx-note good">' + icon('award') + '<span>You finished Foundations. <a href="#/cert">Get your certificate</a>.</span></div>';
 
     h += '<h2 class="lx-h2">Your path</h2><div class="lx-mods">' + ms.map(modCard).join('') + '</div>';
     var others = otherTracks();
@@ -419,7 +423,8 @@
       if (s.t === 'write') {
         var ta = qs('#lx-ta');
         ta.oninput = function () { S.p.wb[s.key] = ta.value; save(); btn.disabled = ta.value.trim().length < 15; };
-        btn.onclick = function () { S.p.wb[s.key] = ta.value; var g = addXP(k, ta.value.trim().length >= 40 ? 15 : 8); if (g) flash('Saved to your Playbook +' + g + ' XP', true); setTimeout(go, g ? 450 : 0); };
+        var sent = false;
+        btn.onclick = function () { if (sent) return; sent = true; S.p.wb[s.key] = ta.value; var g = addXP(k, ta.value.trim().length >= 40 ? 15 : 8); if (g) flash('Saved to your Playbook +' + g + ' XP', true); setTimeout(go, g ? 450 : 0); };
         var skip = el('<button class="lx-skip" type="button">Skip for now</button>'); qs('.lx-foot').insertBefore(skip, btn); skip.onclick = go;
       }
       if (s.t === 'task') {
@@ -444,6 +449,7 @@
         '<p class="sub">' + (bonus ? '+' + bonus + ' XP for finishing. ' : '') + 'You have ' + S.p.xp + ' XP and a ' + streak() + '-day streak.</p>' +
         (modDone ? '<p class="lx-outcome"><b>You now have:</b> ' + esc(info.m.outcome) + '</p>' : '') +
         (FOUNDATION.indexOf(info.m.id) !== -1 && foundationDone() && modDone ? '<a class="btn ghost" href="#/cert">' + icon('award') + ' Get your Foundations certificate</a>' : '') +
+        (info.m.level === 'pro' && proDone() && modDone ? '<a class="btn ghost" href="#/cert/pro">' + icon('award') + ' Get your Pro certificate</a>' : '') +
         '<div class="lx-done-cta">' + (nx ? '<a class="btn" href="#/l/' + nx.l.id + '">' + (nx.locked ? icon('lock') + ' ' : '') + 'Next: ' + esc(nx.l.title) + '<span class="arrow" aria-hidden="true">&rarr;</span></a>' : '') +
         '<a class="btn ghost" href="#/">Back to your path</a></div></div>';
       if (!S.token) h += '<div class="lx-save">' + saveForm('Keep your progress', 'You have done ' + Object.keys(S.p.done).length + ' lesson' + (Object.keys(S.p.done).length > 1 ? 's' : '') + '. Add your email so it is saved to your account and works on any device. No password.') + '</div>';
@@ -559,20 +565,24 @@
   }
 
   /* ---------- certificate ---------- */
-  function viewCert() {
-    if (!foundationDone()) {
+  function viewCert(pro) {
+    if (pro && !proDone()) {
+      var leftP = (foundationDone() ? 0 : 1) + proMods().reduce(function (n, m) { return n + (m.lessons.length - modStats(m).done); }, 0);
+      $app.innerHTML = chrome('<div class="lx-empty"><h2>Finish Foundations and the Pro level to get your Pro certificate.</h2><p>' + (isPaid() ? leftP + ' lesson' + (leftP === 1 ? '' : 's') + ' to go in the Pro level' + (foundationDone() ? '' : ', plus Foundations') + '.' : 'The Pro level is part of the full course.') + '</p><a class="btn" href="' + (isPaid() ? '#/' : '#/unlock') + '">' + (isPaid() ? 'Back to your path' : 'Unlock the full course') + '</a></div>', { narrow: true }); bindChrome(); return;
+    }
+    if (!pro && !foundationDone()) {
       var left = FOUNDATION.reduce(function (n, id) { var m = modById(id); return n + (m.lessons.length - modStats(m).done); }, 0);
       $app.innerHTML = chrome('<div class="lx-empty"><h2>Finish Foundations to get your certificate.</h2><p>' + left + ' lesson' + (left === 1 ? '' : 's') + ' to go.</p><a class="btn" href="#/">Back to your path</a></div>', { narrow: true }); bindChrome(); return;
     }
     var name = S.p.certName || (S.me && S.me.name) || '';
-    var last = 0; FOUNDATION.forEach(function (id) { modById(id).lessons.forEach(function (l) { last = Math.max(last, S.p.done[l.id] || 0); }); });
+    var last = 0; (pro ? FOUNDATION.map(modById).concat(proMods()) : FOUNDATION.map(modById)).forEach(function (m) { m.lessons.forEach(function (l) { last = Math.max(last, S.p.done[l.id] || 0); }); });
     var date = new Date(last || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-    var code = 'NPX-F-' + (S.me ? btoa(S.me.email).replace(/[^A-Z0-9]/gi, '').slice(0, 6).toUpperCase() : 'LOCAL') + '-' + String(last).slice(-4);
+    var code = (pro ? 'NPX-P-' : 'NPX-F-') + (S.me ? btoa(S.me.email).replace(/[^A-Z0-9]/gi, '').slice(0, 6).toUpperCase() : 'LOCAL') + '-' + String(last).slice(-4);
     $app.innerHTML = chrome('<div class="lx-cert-tools"><label for="lx-cn">Name on the certificate</label><input id="lx-cn" value="' + esc(name) + '" placeholder="Your full name"><button class="btn btn-sm" onclick="window.print()">Print or save as PDF</button>' +
       '<a class="btn btn-sm ghost" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent('https://www.novapex.agency/learn') + '">Share on LinkedIn</a></div>' +
       '<div class="lx-cert"><div class="lx-cert-in"><svg viewBox="58 58 164 168" aria-hidden="true"><path d="M140,65 L215,215 L65,215 Z M194.6,210.5 L118.6,97.5 L105.4,106.5 L181.4,219.5 Z" fill-rule="evenodd"/></svg>' +
-      '<p class="lx-cert-k">Certificate of completion</p><p class="lx-cert-n" id="lx-cert-n">' + esc(name || 'Your name') + '</p><p>has completed</p><h2>Marketing Foundations</h2>' +
-      '<p class="lx-cert-d">Marketing, properly &middot; Know your customer &middot; Offer and message<br>15 interactive lessons from The Novapex Marketing Course</p>' +
+      '<p class="lx-cert-k">Certificate of completion</p><p class="lx-cert-n" id="lx-cert-n">' + esc(name || 'Your name') + '</p><p>has completed</p><h2>' + (pro ? 'Marketing Pro' : 'Marketing Foundations') + '</h2>' +
+      '<p class="lx-cert-d">' + (pro ? 'Foundations &middot; Brand and positioning &middot; A full marketing plan<br>The Novapex Marketing Course, Pro level' : 'Marketing, properly &middot; Know your customer &middot; Offer and message<br>15 interactive lessons from The Novapex Marketing Course') + '</p>' +
       '<div class="lx-cert-f"><span>' + date + '</span><span>Novapex &middot; novapex.agency</span><span>' + code + '</span></div></div></div>');
     bindChrome();
     qs('#lx-cn').oninput = function (e) { S.p.certName = e.target.value; qs('#lx-cert-n').textContent = e.target.value || 'Your name'; save(); };
@@ -627,7 +637,8 @@
     if (h === '/start') return viewStart();
     if (h === '/join') return viewJoin();
     if (h === '/playbook') return viewPlaybook();
-    if (h === '/cert') return viewCert();
+    if (h === '/cert') return viewCert(false);
+    if (h === '/cert/pro') return viewCert(true);
     if (h === '/unlock') return viewUnlock();
     if (h === '/admin') return viewAdmin();
     return viewDash();
