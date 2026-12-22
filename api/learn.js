@@ -57,6 +57,7 @@ function outline() {
     playbook: playbook,
     title: COURSE.title,
     pricing: COURSE.pricing,
+    voice: COURSE.voice || null,
     levels: COURSE.levels,
     tracks: COURSE.tracks,
     goals: COURSE.goals,
