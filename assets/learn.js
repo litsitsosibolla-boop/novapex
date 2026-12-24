@@ -348,12 +348,12 @@
         var tries = 0;
         qsa('.lx-opt', card).forEach(function (b) {
           b.onclick = function () {
-            var o = s.options[+b.getAttribute('data-n')]; tries++;
+            var on = +b.getAttribute('data-n'), o = s.options[on], oclip = s.vo && s.vo.opts ? s.vo.opts[on] : null; tries++;
             qsa('.lx-opt', card).forEach(function (x) { x.classList.remove('picked'); });
             var w = b.querySelector('.lx-w'); if (!w) { w = el('<small class="lx-w"></small>'); b.appendChild(w); }
             w.innerHTML = o.why; b.classList.add(o.ok ? 'right' : 'wrong', 'picked');
-            if (o.ok) { var g = addXP(k, tries === 1 ? 10 : 4); flash(tries === 1 ? 'Spot on' + (g ? ' +' + g + ' XP' : '') : 'Got it' + (g ? ' +' + g + ' XP' : ''), true); btn.disabled = false; qsa('.lx-opt', card).forEach(function (x) { x.disabled = true; }); speak(o.why); }
-            else { flash('Not quite. Read why, then try again.', false); speak(o.why); }
+            if (o.ok) { var g = addXP(k, tries === 1 ? 10 : 4); flash(tries === 1 ? 'Spot on' + (g ? ' +' + g + ' XP' : '') : 'Got it' + (g ? ' +' + g + ' XP' : ''), true); btn.disabled = false; qsa('.lx-opt', card).forEach(function (x) { x.disabled = true; }); speak(o.why, oclip); }
+            else { flash('Not quite. Read why, then try again.', false); speak(o.why, oclip); }
           };
         });
         btn.onclick = go;
@@ -369,7 +369,7 @@
             if (on && o.ok) b.classList.add('right'); else if (on && !o.ok) { b.classList.add('wrong'); allRight = false; } else if (!on && o.ok) { b.classList.add('missed'); allRight = false; }
             b.disabled = true;
           });
-          qs('.lx-why', card).hidden = false; speak(stripTags(s.why));
+          qs('.lx-why', card).hidden = false; speak(stripTags(s.why), s.vo && s.vo.why);
           var g = addXP(k, allRight ? 10 : 4); flash(allRight ? 'All correct' + (g ? ' +' + g + ' XP' : '') : 'Close. Green ones were right, dashed ones you missed.', allRight);
           btn.textContent = 'Continue';
         };
@@ -390,7 +390,7 @@
           if (checkedS) return go();
           checkedS = true; var right = 0;
           qsa('.lx-si', card).forEach(function (row) { var n = +row.getAttribute('data-n'), ok = picks[n] === s.items[n].b; if (ok) right++; row.classList.add(ok ? 'right' : 'wrong'); if (!ok) row.querySelector('[data-b="' + s.items[n].b + '"]').classList.add('should'); });
-          qs('.lx-why', card).hidden = false; speak(stripTags(s.why));
+          qs('.lx-why', card).hidden = false; speak(stripTags(s.why), s.vo && s.vo.why);
           var all = right === s.items.length, g = addXP(k, all ? 10 : 4);
           flash(right + ' of ' + s.items.length + ' right' + (g ? ' +' + g + ' XP' : ''), all); btn.textContent = 'Continue';
         };
@@ -411,13 +411,13 @@
           checkedO = true; var right = 0;
           qsa('#lx-picked li').forEach(function (li, x) { var ok = +li.getAttribute('data-n') === x; if (ok) right++; li.classList.add(ok ? 'right' : 'wrong'); });
           if (right < s.items.length) qs('#lx-pool').innerHTML = '<p class="lx-answer"><b>Right order:</b> ' + s.items.map(function (t, x) { return (x + 1) + '. ' + stripTags(t); }).join(' &rarr; ') + '</p>';
-          qs('.lx-why', card).hidden = false; speak(stripTags(s.why));
+          qs('.lx-why', card).hidden = false; speak(stripTags(s.why), s.vo && s.vo.why);
           var all = right === s.items.length, g = addXP(k, all ? 10 : 4);
           flash(all ? 'Perfect order' + (g ? ' +' + g + ' XP' : '') : right + ' of ' + s.items.length + ' in the right place', all); btn.textContent = 'Continue';
         };
       }
       if (s.t === 'flip') {
-        qs('#lx-reveal').onclick = function () { qs('#lx-flip').classList.add('turned'); btn.disabled = false; addXP(k, 3); speak(stripTags(s.back)); };
+        qs('#lx-reveal').onclick = function () { qs('#lx-flip').classList.add('turned'); btn.disabled = false; addXP(k, 3); speak(stripTags(s.back), s.vo && s.vo.back); };
         btn.onclick = go;
       }
       if (s.t === 'write') {
@@ -432,7 +432,7 @@
         btn.onclick = go;
       }
       document.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && document.activeElement.tagName !== 'TEXTAREA' && !btn.disabled) { e.preventDefault(); btn.click(); } };
-      if (S.voice) speak(stepText(s));
+      if (S.voice) speak(stepText(s), s.vo && s.vo.main);
       window.scrollTo(0, 0);
     }
 
@@ -454,7 +454,7 @@
         '<a class="btn ghost" href="#/">Back to your path</a></div></div>';
       if (!S.token) h += '<div class="lx-save">' + saveForm('Keep your progress', 'You have done ' + Object.keys(S.p.done).length + ' lesson' + (Object.keys(S.p.done).length > 1 ? 's' : '') + '. Add your email so it is saved to your account and works on any device. No password.') + '</div>';
       $app.innerHTML = chrome(h, { narrow: true }); bindChrome(); bindSave();
-      if (S.voice) speak('Lesson complete. Nice work.');
+      if (S.voice) speak('Lesson complete. Nice work.', S.outline.voice && S.outline.voice.done);
     }
     draw();
   }
@@ -487,13 +487,28 @@
     if (s.t === 'recap') return 'What to remember. ' + s.points.map(stripTags).join('. ');
     return '';
   }
-  function speak(t) {
-    if (!S.voice || !('speechSynthesis' in window) || !t) return;
-    speechSynthesis.cancel();
+  /* The teacher's voice. Recorded clips (clip = file id under /assets/voice/)
+     play when the lesson has them; otherwise the browser reads the text. */
+  var AUDIO = null;
+  function speak(t, clip) {
+    if (!S.voice || !t) return;
+    stopVoice();
+    if (clip) {
+      AUDIO = new Audio('/assets/voice/' + clip + '.mp3');
+      AUDIO.play().catch(function () { AUDIO = null; tts(t); });
+      return;
+    }
+    tts(t);
+  }
+  function tts(t) {
+    if (!('speechSynthesis' in window)) return;
     var u = new SpeechSynthesisUtterance(stripTags(t)); if (VOICE) u.voice = VOICE; u.rate = 1; u.pitch = 1;
     speechSynthesis.speak(u);
   }
-  function stopVoice() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  function stopVoice() {
+    if (AUDIO) { AUDIO.pause(); AUDIO = null; }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+  }
 
   /* ---------- join / sign in ---------- */
   function saveForm(title, line) {
