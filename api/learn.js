@@ -58,6 +58,7 @@ function outline() {
     title: COURSE.title,
     pricing: COURSE.pricing,
     voice: COURSE.voice || null,
+    intro: COURSE.intro || null,
     levels: COURSE.levels,
     tracks: COURSE.tracks,
     goals: COURSE.goals,
@@ -66,7 +67,7 @@ function outline() {
         id: m.id, n: m.n, title: m.title, level: m.level, track: m.track || null,
         blurb: m.blurb, outcome: m.outcome, badge: m.badge,
         lessons: m.lessons.map(function (l) {
-          return { id: l.id, title: l.title, mins: l.mins, summary: l.summary, free: !!l.free, ready: !!(l.steps && l.steps.length), steps: l.steps ? l.steps.length : 0 };
+          return { id: l.id, title: l.title, mins: l.mins, summary: l.summary, free: !!l.free, ready: !!(l.steps && l.steps.length), steps: l.steps ? l.steps.length : 0, video: !!l.video };
         })
       };
     })
@@ -191,7 +192,7 @@ var ACTIONS = {
       if (!paid(u)) return [402, { error: 'locked' }];
     }
     var l = hit.lesson;
-    return [200, { id: l.id, title: l.title, mins: l.mins, summary: l.summary, free: !!l.free, module: hit.module.id, video: l.video || null, steps: l.steps }];
+    return [200, { id: l.id, title: l.title, mins: l.mins, summary: l.summary, free: !!l.free, module: hit.module.id, video: l.video || null, read: l.read || null, steps: l.steps }];
   },
 
   enrol: async function (b) {

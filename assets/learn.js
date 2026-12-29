@@ -1,6 +1,6 @@
 /* Novapex course player.
    One page app at /learn/app. Hash routes:
-     #/            your path (dashboard)
+     #/            welcome page (new learners) or your path, with every lesson listed
      #/start       pick goal, level and tracks
      #/l/<id>      a lesson
      #/playbook    everything the learner has written
@@ -39,6 +39,7 @@
       play: '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
       sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',
       book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>', flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 4 0-3 0-5 0-7z"/>',
+      list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/>', film: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9v6l5-3z" fill="currentColor"/>',
       star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
       soon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12"/>', arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
       award: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 21l5-3 5 3-1.5-7"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
@@ -56,7 +57,7 @@
   }
 
   /* ---------- progress ---------- */
-  function blank() { return { v: 1, done: {}, pos: {}, xp: 0, days: [], wb: {}, got: {}, prefs: null, tasks: {} }; }
+  function blank() { return { v: 1, done: {}, pos: {}, xp: 0, days: [], wb: {}, got: {}, vid: {}, prefs: null, tasks: {} }; }
   function loadLocal() { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(LS_PROG) || '{}')); } catch (e) { return blank(); } }
   function merge(a, b) {
     // Combine two progress records (local and account). Never loses work.
@@ -65,6 +66,7 @@
     o.done = Object.assign({}, b.done, a.done);
     o.got = Object.assign({}, b.got, a.got);
     o.tasks = Object.assign({}, b.tasks, a.tasks);
+    o.vid = Object.assign({}, b.vid, a.vid);
     o.pos = Object.assign({}, b.pos, a.pos);
     o.wb = Object.assign({}, b.wb);
     Object.keys(a.wb).forEach(function (k) { if (a.wb[k] && (!o.wb[k] || a.wb[k].length > o.wb[k].length)) o.wb[k] = a.wb[k]; });
@@ -72,8 +74,10 @@
     o.days = Array.from(new Set((a.days || []).concat(b.days || []))).sort().slice(-120);
     o.prefs = a.prefs || b.prefs;
     o.certName = a.certName || b.certName;
+    o.pv = 2; if (b.pv !== 2) o.pos = Object.assign({}, a.pv === 2 ? a.pos : {}); if (a.pv !== 2) o.pos = Object.assign({}, b.pv === 2 ? b.pos : {});
     return o;
   }
+  function freshen(p) { if (p.pv !== 2) { p.pos = {}; p.pv = 2; } return p; }
   function save(now) {
     localStorage.setItem(LS_PROG, JSON.stringify(S.p));
     if (!S.token) return;
@@ -159,15 +163,50 @@
     return '<div class="lx-top"><div class="lx-top-in">' +
       '<a class="brand" href="/" aria-label="Novapex home"><svg viewBox="58 58 164 168" aria-hidden="true" fill="currentColor"><path d="M140,65 L215,215 L65,215 Z M194.6,210.5 L118.6,97.5 L105.4,106.5 L181.4,219.5 Z" fill-rule="evenodd"/></svg><span>NOVAPEX</span></a>' +
       '<a class="lx-crumb" href="#/">Marketing course</a>' +
+      '<button class="lx-pill lx-listbtn' + (opts.nav ? ' docked' : '') + '" id="lx-listbtn" aria-expanded="false" aria-controls="lx-nav">' + icon('list') + '<span>Lessons</span></button>' +
       '<div class="lx-top-r">' +
       '<span class="lx-pill" title="Days in a row">' + icon('flame') + '<b id="lx-streak">' + streak() + '</b></span>' +
       '<span class="lx-pill" title="Experience points">' + icon('star') + '<b id="lx-xp">' + S.p.xp + '</b><small>XP</small></span>' +
       '<a class="lx-pill lx-hide-sm" href="#/playbook">' + icon('book') + '<span>Playbook</span></a>' +
-      (who ? '<button class="lx-pill lx-acct" id="lx-acct">' + icon('user') + '<span class="lx-hide-sm">' + esc(who.split('@')[0]) + '</span></button>' : '<a class="btn btn-sm" href="#/join">Save progress</a>') +
+      (who ? '<button class="lx-pill lx-acct" id="lx-acct">' + icon('user') + '<span class="lx-hide-sm">' + esc(who.split('@')[0]) + '</span></button>' : '<a class="btn btn-sm lx-saveb" href="#/join">Save<span class="lx-hide-sm">&nbsp;progress</span></a>') +
       '</div></div></div>' +
-      '<div class="lx-main' + (opts.narrow ? ' narrow' : '') + '">' + inner + '</div>';
+      '<div class="lx-shell' + (opts.nav ? ' docked' : '') + '">' + courseNav(opts.nav) + '<div class="lx-main' + (opts.narrow ? ' narrow' : '') + '">' + inner + '</div></div>';
   }
+  /* ---------- lesson list: where you are, what is done, what is next ---------- */
+  function num(m, i) { return m.n + '.' + (i + 1); }
+  function courseNav(cur) {
+    var info = cur ? lessonInfo(cur) : null, nx = nextLesson(), here = info ? info.m : nx ? nx.m : null, lvl = null;
+    var all = 0, done = 0; modules().forEach(function (m) { var s = modStats(m); all += s.total; done += s.done; });
+    return '<aside class="lx-nav" id="lx-nav" aria-label="Lesson list"><div class="lx-nav-h"><b>Lessons</b><small>' + done + ' of ' + all + ' done</small><button class="lx-x" id="lx-navx" aria-label="Close lesson list">' + icon('x') + '</button></div>' +
+      '<div class="lx-bar"><i style="width:' + Math.round(done / all * 100) + '%"></i></div>' +
+      modules().map(function (m) {
+        var s = modStats(m), head = '', open = S.navOpen && m.id in S.navOpen ? S.navOpen[m.id] : m === here;
+        if (m.level !== lvl) { lvl = m.level; head = '<p class="lx-nav-l">' + esc((S.outline.levels.filter(function (x) { return x.id === lvl; })[0] || {}).title) + '</p>'; }
+        return head + '<details data-m="' + m.id + '"' + (open ? ' open' : '') + '><summary><b>' + m.n + '. ' + esc(m.title) + '</b><small>' + (s.done === s.total ? icon('check') : s.done + '/' + s.total) + '</small></summary><ol>' +
+          m.lessons.map(function (l, i) {
+            var st = l.id === cur ? 'now' : S.p.done[l.id] ? 'done' : canOpen(l) ? 'open' : 'locked';
+            return '<li class="' + st + (S.p.done[l.id] ? ' ticked' : '') + '"><a href="#/l/' + l.id + '"' + (st === 'now' ? ' aria-current="page"' : '') + '><i>' + (S.p.done[l.id] ? icon('check') : st === 'locked' ? icon('lock') : num(m, i)) + '</i><span>' + esc(l.title) + (st === 'now' ? '<em>You are here</em>' : nx && nx.l.id === l.id ? '<em>Next</em>' : '') + '</span></a></li>';
+          }).join('') + '</ol></details>';
+      }).join('') + '</aside><div class="lx-scrim" id="lx-scrim"></div>';
+  }
+  function bindNav() {
+    var nav = qs('#lx-nav'), btn = qs('#lx-listbtn'); if (!nav || !btn) return;
+    function show(on) { document.body.classList.toggle('lx-navopen', on); btn.setAttribute('aria-expanded', on); if (on) centre(); }
+    function centre() { var c = qs('li.now', nav) || qs('details[open]', nav); if (c) nav.scrollTop = Math.max(0, c.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop - 160); }
+    show(false); btn.onclick = function () { show(!document.body.classList.contains('lx-navopen')); };
+    qs('#lx-navx').onclick = qs('#lx-scrim').onclick = function () { show(false); };
+    qsa('a', nav).forEach(function (a) { a.addEventListener('click', function () { show(false); }); });
+    qsa('details', nav).forEach(function (d) { qs('summary', d).addEventListener('click', function () { S.navOpen = S.navOpen || {}; S.navOpen[d.getAttribute('data-m')] = !d.open; }); });
+    centre();
+  }
+  function videoTag(v, id) {
+    var b = '/assets/video/' + v.id;
+    return '<div class="lx-video"><video id="' + id + '" controls playsinline preload="none" poster="' + b + '.jpg"><source src="' + b + '.mp4" type="video/mp4"><track kind="captions" src="' + b + '.vtt" srclang="en" label="English"></video></div>';
+  }
+  function clock(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+
   function bindChrome() {
+    bindNav();
     var a = qs('#lx-acct');
     if (a) a.onclick = function () {
       var m = qs('.lx-menu'); if (m) { m.remove(); return; }
@@ -188,13 +227,13 @@
   }
 
   function viewDash() {
-    if (!S.p.prefs) { location.hash = '#/start'; return; }
-    var nx = nextLesson(), r = rank(S.p.xp), ms = pathModules();
+    var nx = nextLesson(), r = rank(S.p.xp), ms = S.p.prefs ? pathModules() : modules();
     var allL = 0, doneL = 0; ms.forEach(function (m) { var s = modStats(m); allL += s.total; doneL += s.done; });
     var pct = allL ? Math.round(doneL / allL * 100) : 0;
     var name = S.me && S.me.name ? S.me.name.split(' ')[0] : '';
-    var goal = (S.outline.goals.filter(function (g) { return g.id === S.p.prefs.goal; })[0] || {}).title || '';
-    var h = '<section class="lx-hero">' +
+    var fresh = !doneL && !Object.keys(S.p.pos).length, intro = S.outline.intro;
+    var goal = S.p.prefs ? (S.outline.goals.filter(function (g) { return g.id === S.p.prefs.goal; })[0] || {}).title || '' : '';
+    var h = fresh ? welcome(nx, name) : '<section class="lx-hero">' +
       '<div><p class="eyebrow">' + (doneL ? 'Welcome back' + (name ? ', ' + esc(name) : '') : 'Your path is ready' + (name ? ', ' + esc(name) : '')) + '</p>' +
       '<h1>' + (nx ? (doneL ? 'Pick up where you left off.' : 'Start with lesson 1.') : 'You have finished everything that is open.') + '</h1>' +
       (goal ? '<p class="sub">Goal: <b>' + esc(goal) + '</b> &middot; ' + doneL + ' of ' + allL + ' lessons on your path</p>' : '') +
@@ -208,28 +247,42 @@
     if (proDone()) h += '<div class="lx-note good">' + icon('award') + '<span>You finished the Pro level. <a href="#/cert/pro">Get your Pro certificate</a>.</span></div>';
     else if (foundationDone()) h += '<div class="lx-note good">' + icon('award') + '<span>You finished Foundations. <a href="#/cert">Get your certificate</a>.</span></div>';
 
-    h += '<h2 class="lx-h2">Your path</h2><div class="lx-mods">' + ms.map(modCard).join('') + '</div>';
-    var others = otherTracks();
+    if (!fresh && !S.p.prefs) h += '<div class="lx-note">' + icon('star') + '<span>Tell us your goal and we will put the right skill tracks on your path. <a href="#/start">Choose my interests</a></span></div>';
+    h += '<h2 class="lx-h2" id="lessons">' + (S.p.prefs ? 'Your path' : 'All the lessons') + ' <small>' + doneL + ' of ' + allL + ' done' + (intro && !fresh ? ' &middot; <a href="#/intro">How this course works</a>' : '') + '</small></h2><div class="lx-mods">' + ms.map(function (m) { return modCard(m); }).join('') + '</div>';
+    var others = S.p.prefs ? otherTracks() : [];
     if (others.length) h += '<h2 class="lx-h2">More skill tracks <small>First lesson of each is free</small></h2><div class="lx-mods">' + others.map(function (m) { return modCard(m, true); }).join('') + '</div>';
     if (!isPaid()) h += upsellCard();
     $app.innerHTML = chrome(h); bindChrome();
     qsa('[data-addtrack]').forEach(function (b) {
-      b.onclick = function () { S.p.prefs.tracks.push(b.getAttribute('data-addtrack')); save(); viewDash(); };
+      b.onclick = function () { if (!S.p.prefs) S.p.prefs = { goal: null, level: null, tracks: [] }; S.p.prefs.tracks.push(b.getAttribute('data-addtrack')); save(); viewDash(); };
     });
     qsa('.lx-mod-h').forEach(function (b) { b.onclick = function () { b.parentNode.classList.toggle('open'); }; });
+  }
+
+  function welcome(nx, name) {
+    var v = S.outline.intro, vids = modules().some(function (m) { return m.lessons.some(function (l) { return l.video; }); });
+    return '<section class="lx-hero lx-welcome"><div><p class="eyebrow">Welcome' + (name ? ', ' + esc(name) : '') + '</p><h1>Learn marketing, one short lesson at a time.</h1>' +
+      '<p class="sub">Start with lesson 1 and go in order. Foundations is ' + FOUNDATION.length + ' free modules. After that, pick the skills you want.</p>' +
+      '<div class="lx-wcta">' + (nx ? '<a class="btn lx-go" href="#/l/' + nx.l.id + '">' + icon('play') + '<span>Start lesson 1</span><small>' + nx.l.mins + ' min</small></a>' : '') +
+      '<a class="btn ghost" href="#/start">' + (S.p.prefs ? 'Change my interests' : 'Choose my interests') + '</a></div></div>' + (v ? videoTag(v, 'lx-intro') : '') + '</section>' +
+      '<ol class="lx-how">' + [[vids ? 'film' : 'play', 'Watch', vids ? 'A one-minute animated video explains the idea.' : 'Meet the idea in a minute.'], ['book', 'Learn', 'A full lesson: the idea, a worked example, the steps and the mistakes to avoid.'], ['star', 'Practise', 'One or two questions to make it stick.'], ['check', 'Do', 'One small task for your own business.']].map(function (x, i) { return '<li>' + icon(x[0]) + '<b>' + (i + 1) + '. ' + x[1] + '</b><span>' + x[2] + '</span></li>'; }).join('') + '</ol>';
+  }
+  function viewIntro() {
+    var v = S.outline.intro, nx = nextLesson(); if (!v) { location.hash = '#/'; return; }
+    $app.innerHTML = chrome('<div class="lx-introp"><p class="eyebrow">Start here</p><h1>How this course works</h1>' + videoTag(v, 'lx-intro') + '<div class="lx-done-cta">' + (nx ? '<a class="btn" href="#/l/' + nx.l.id + '">' + (Object.keys(S.p.done).length ? 'Next: ' + esc(nx.l.title) : 'Start lesson 1') + '<span class="arrow" aria-hidden="true">&rarr;</span></a>' : '') + '<a class="btn ghost" href="#/">See all lessons</a></div></div>', { narrow: true }); bindChrome();
   }
 
   function modCard(m, extra) {
     var s = modStats(m), lvl = (S.outline.levels.filter(function (x) { return x.id === m.level; })[0] || {}).title;
     var open = !extra && (s.done < s.total) && (m.level === 'found' || m.lessons.some(function (l) { return S.p.done[l.id]; }) || m === pathModules().filter(function (x) { return modStats(x).done < x.lessons.length; })[0]);
     return '<article class="lx-mod' + (open ? ' open' : '') + (s.done === s.total ? ' complete' : '') + '">' +
-      '<button class="lx-mod-h">' + ring(s.pct) + '<span class="lx-mod-t"><small>' + esc(lvl) + (m.track ? '' : ' &middot; Module ' + m.n) + '</small><b>' + esc(m.title) + '</b><span>' + esc(m.blurb) + '</span></span><span class="lx-chev"></span></button>' +
+      '<button class="lx-mod-h">' + ring(s.pct) + '<span class="lx-mod-t"><small>' + esc(lvl) + ' &middot; Module ' + m.n + '</small><b>' + esc(m.title) + '</b><span>' + esc(m.blurb) + '</span></span><span class="lx-chev"></span></button>' +
       '<div class="lx-mod-b"><p class="lx-outcome"><b>You finish with:</b> ' + esc(m.outcome) + '</p><ol class="lx-lessons">' +
-      m.lessons.map(function (l) {
+      m.lessons.map(function (l, li) {
         var st = S.p.done[l.id] ? 'done' : !l.ready ? 'soon' : canOpen(l) ? 'open' : 'locked';
         var tag = st === 'done' ? icon('check') : st === 'soon' ? icon('soon') : st === 'locked' ? icon('lock') : icon('play');
         var lab = st === 'soon' ? '<em>Coming soon</em>' : st === 'locked' ? '<em>Full course</em>' : l.free && !isPaid() ? '<em class="free">Free</em>' : '';
-        return '<li class="' + st + '"><a href="#/l/' + l.id + '"><span class="lx-st">' + tag + '</span><span class="lx-lt"><b>' + esc(l.title) + '</b><small>' + esc(l.summary) + '</small></span><span class="lx-lm">' + lab + '<small>' + l.mins + ' min</small></span></a></li>';
+        return '<li class="' + st + '"><a href="#/l/' + l.id + '"><span class="lx-st">' + tag + '</span><span class="lx-lt"><b>' + num(m, li) + '&ensp;' + esc(l.title) + '</b><small>' + esc(l.summary) + '</small></span><span class="lx-lm">' + lab + '<small>' + (l.video ? icon('film') : '') + l.mins + ' min</small></span></a></li>';
       }).join('') + '</ol>' +
       (extra ? '<button class="btn btn-sm ghost" data-addtrack="' + m.track + '">Add to my path</button>' : '') + '</div></article>';
   }
@@ -281,7 +334,7 @@
     if (!info) { location.hash = '#/'; return; }
     if (!info.l.ready) return viewSoon(info);
     if (!canOpen(info.l)) return viewLocked(info);
-    $app.innerHTML = chrome('<div class="lx-loading">Loading lesson&hellip;</div>', { narrow: true }); bindChrome();
+    $app.innerHTML = chrome('<div class="lx-loading">Loading lesson&hellip;</div>', { narrow: true, nav: id }); bindChrome();
     var got = S.cache[id] ? Promise.resolve(S.cache[id]) : api('lesson', { id: id }).then(function (r) {
       if (r._status === 402) return 'locked';
       if (r._status !== 200) return null;
@@ -289,7 +342,7 @@
     });
     got.then(function (L) {
       if (L === 'locked') return viewLocked(info);
-      if (!L) { $app.innerHTML = chrome('<div class="lx-empty"><h2>Could not load this lesson.</h2><p>Check your connection and try again.</p><a class="btn" href="#/l/' + id + '">Try again</a></div>', { narrow: true }); bindChrome(); return; }
+      if (!L) { $app.innerHTML = chrome('<div class="lx-empty"><h2>Could not load this lesson.</h2><p>Check your connection and try again.</p><a class="btn" href="#/l/' + id + '">Try again</a></div>', { narrow: true, nav: id }); bindChrome(); return; }
       player(info, L);
     });
   }
@@ -297,29 +350,51 @@
   function player(info, L) {
     var steps = L.steps, i = Math.min(S.p.pos[L.id] || 0, steps.length - 1);
     if (S.p.done[L.id]) i = 0;
+    var hasV = !!L.video, total = steps.length + (hasV ? 1 : 0);
+    if (hasV && i === 0) i = -1;   // step -1 is the video
     track('course_lesson_open', { lesson: L.id });
 
     function frame(inner, canGo, label) {
-      var pct = Math.round(i / steps.length * 100);
+      var at = i + (hasV ? 1 : 0), pct = Math.round(at / total * 100), t = i < 0 ? 'watch' : steps[i].t;
+      var stage = t === 'watch' ? 0 : t === 'lesson' ? 1 : t === 'write' || t === 'task' ? 3 : 2;
       return '<div class="lx-player">' +
         '<div class="lx-pbar"><a class="lx-x" href="#/" aria-label="Close lesson">' + icon('x') + '</a><div class="lx-bar big"><i style="width:' + pct + '%"></i></div>' +
-        '<button class="lx-voice' + (S.voice ? ' on' : '') + '" id="lx-voice" aria-label="Teacher voice" title="Teacher voice">' + icon(S.voice ? 'sound' : 'mute') + '</button></div>' +
-        '<p class="lx-where">' + esc(info.m.title) + ' &middot; ' + esc(L.title) + ' <span>' + (i + 1) + ' / ' + steps.length + '</span></p>' +
+        '<button class="lx-voice' + (S.voice ? ' on' : '') + '" id="lx-voice" aria-label="Read aloud" title="Read this lesson aloud">' + icon(S.voice ? 'sound' : 'mute') + '</button></div>' +
+        '<div class="lx-lhead"><p>Module ' + info.m.n + ': ' + esc(info.m.title) + ' &middot; Lesson ' + (info.i + 1) + ' of ' + info.m.lessons.length + '</p><h1>' + esc(L.title) + '</h1></div>' +
+        '<div class="lx-where"><ol class="lx-stages">' + ['Watch', 'Learn', 'Practise', 'Do'].map(function (n, x) { return !x && !hasV ? '' : '<li class="' + (x === stage ? 'on' : '') + '"' + (x === stage ? ' aria-current="step"' : '') + '>' + n + '</li>'; }).join('') + '</ol><span>' + (at + 1) + ' / ' + total + '</span></div>' +
         '<div class="lx-card" id="lx-card">' + inner + '</div>' +
-        '<div class="lx-foot"><button class="btn ghost" id="lx-prev"' + (i ? '' : ' hidden') + '>' + icon('back') + '</button><span class="lx-fb" id="lx-fb"></span><button class="btn" id="lx-go"' + (canGo ? '' : ' disabled') + '>' + (label || 'Continue') + '</button></div></div>';
+        '<div class="lx-foot"><button class="btn ghost" id="lx-prev"' + (at ? '' : ' hidden') + '>' + icon('back') + '</button><span class="lx-fb" id="lx-fb"></span><button class="btn" id="lx-go"' + (canGo ? '' : ' disabled') + '>' + (label || 'Continue') + '</button></div></div>';
     }
 
     function go() {
       S.p.pos[L.id] = i + 1; save();
-      if (i + 1 >= steps.length) return finish();
+      if (i + 1 >= steps.length) return finish();   // the last step is always the task or the Playbook answer
       i++; draw();
     }
 
+    function drawVideo() {
+      stopVoice();
+      $app.innerHTML = chrome(frame(videoTag(L.video, 'lx-vid') + '<p class="lx-vnote">' + esc(info.l.summary) + ' <b>' + clock(L.video.dur) + '</b></p>', true, 'Continue to the lesson'), { narrow: true, nav: L.id }); bindChrome();
+      var v = qs('#lx-vid'), btn = qs('#lx-go'), vb = qs('#lx-voice'); vb.hidden = true;
+      v.onplay = function () { track('course_video_play', { lesson: L.id }); };
+      v.onended = function () { S.p.vid[L.id] = 1; var g = addXP(L.id + ':vid', 5); save(); qs('#lx-fb').textContent = g ? 'Watched +' + g + ' XP' : 'Watched'; qs('#lx-fb').className = 'lx-fb good'; btn.classList.add('pulse'); };
+      btn.onclick = function () { v.pause(); i = 0; draw(); };
+      document.onkeydown = null; window.scrollTo(0, 0);
+    }
+
     function draw() {
+      if (i < 0) return drawVideo();
       stopVoice();
       var s = steps[i], k = L.id + ':' + i;
       var html = '', canGo = true, label = 'Continue';
-      if (s.t === 'read') html = '<h2>' + esc(s.h) + '</h2><div class="lx-body">' + s.body + '</div>';
+      if (s.t === 'lesson') {
+        html = '<div class="lx-lesson"><p class="lx-kind">' + icon('book') + ' The lesson &middot; ' + (L.read || 3) + ' min read</p>' + s.sections.map(function (x, n) {
+          return '<section><h2>' + esc(x.h) + (x.vo ? '<button class="lx-say" data-vo="' + n + '" aria-label="Listen to this part">' + icon('sound') + '<span>Listen</span></button>' : '') + '</h2><div class="lx-body">' + x.body + '</div>' +
+            (x.img ? '<img loading="lazy" width="1280" height="720" src="/assets/video/' + x.img.id + '.webp" alt="' + esc(x.img.alt) + '">' : '') + '</section>';
+        }).join('') + (s.points.length ? '<section class="lx-keep"><h2>Remember this</h2><ul class="lx-recap">' + s.points.map(function (p) { return '<li>' + icon('check') + '<span>' + p + '</span></li>'; }).join('') + '</ul></section>' : '') + '<p class="lx-made">Palesa, Thabo, Neo and Lineo are made-up characters. Their numbers are examples, not promises.</p></div>';
+        label = i + 1 < steps.length ? (/^(write|task)$/.test(steps[i + 1].t) ? 'Now try it yourself' : 'Now practise') : 'Finish lesson';
+      }
+      else if (s.t === 'read') html = '<h2>' + esc(s.h) + '</h2><div class="lx-body">' + s.body + '</div>';
       else if (s.t === 'example') html = '<h2>' + esc(s.h) + '</h2><div class="lx-ex"><div class="bad"><small>Before</small><p>' + s.bad + '</p></div><div class="good"><small>After</small><p>' + s.good + '</p></div></div><p class="lx-why">' + s.why + '</p>';
       else if (s.t === 'quiz') { html = '<p class="lx-kind">Quick check</p><h2 class="q">' + s.q + '</h2><div class="lx-opts">' + s.options.map(function (o, n) { return '<button class="lx-opt" data-n="' + n + '"><span>' + o.a + '</span></button>'; }).join('') + '</div>'; canGo = false; }
       else if (s.t === 'multi') { html = '<p class="lx-kind">Tick all that apply</p><h2 class="q">' + s.q + '</h2><div class="lx-opts multi">' + s.options.map(function (o, n) { return '<button class="lx-opt" data-n="' + n + '"><i></i><span>' + o.a + '</span></button>'; }).join('') + '</div><p class="lx-why" hidden>' + s.why + '</p>'; label = 'Check'; }
@@ -337,12 +412,23 @@
       else if (s.t === 'task') { var tk = S.p.tasks[L.id]; html = '<p class="lx-kind">Do this today</p><h2>Your task</h2><div class="lx-task"><p>' + s.text + '</p><label><input type="checkbox" id="lx-tk"' + (tk ? ' checked' : '') + '> <span>I will do this (or I have done it)</span></label></div>'; }
       else if (s.t === 'recap') { html = '<p class="lx-kind">Lesson recap</p><h2>What to remember</h2><ul class="lx-recap">' + s.points.map(function (p) { return '<li>' + icon('check') + '<span>' + p + '</span></li>'; }).join('') + '</ul>'; label = 'Finish lesson'; }
 
-      $app.innerHTML = chrome(frame(html, canGo, label), { narrow: true }); bindChrome();
+      $app.innerHTML = chrome(frame(html, canGo, label), { narrow: true, nav: L.id }); bindChrome();
       var card = qs('#lx-card'), btn = qs('#lx-go'), fb = qs('#lx-fb');
-      qs('#lx-prev').onclick = function () { if (i) { i--; draw(); } };
+      qs('#lx-prev').onclick = function () { if (i > (hasV ? -1 : 0)) { i--; draw(); } };
       qs('#lx-voice').onclick = function () { S.voice = !S.voice; localStorage.setItem(LS_VOICE, S.voice ? '1' : ''); if (!S.voice) stopVoice(); draw(); };
       function flash(t, good) { fb.textContent = t; fb.className = 'lx-fb ' + (good ? 'good' : 'bad'); }
 
+      if (s.t === 'lesson') {
+        qs('#lx-voice').hidden = true;
+        qsa('.lx-say', card).forEach(function (b) {
+          b.onclick = function () {
+            var on = b.classList.contains('on'); stopVoice(); qsa('.lx-say', card).forEach(function (x) { x.classList.remove('on'); }); if (on) return;
+            b.classList.add('on'); AUDIO = new Audio('/assets/voice/' + s.sections[+b.getAttribute('data-vo')].vo + '.mp3'); AUDIO.onended = function () { b.classList.remove('on'); }; AUDIO.play().catch(function () { b.classList.remove('on'); });
+          };
+        });
+        btn.onclick = function () { addXP(k, 15); go(); };
+      }
+      if (/^(quiz|multi|sort|order)$/.test(s.t)) { var sk = el('<button class="lx-skip" type="button">Skip</button>'); qs('.lx-foot').insertBefore(sk, btn); sk.onclick = go; }
       if (s.t === 'read' || s.t === 'example' || s.t === 'recap') { btn.onclick = function () { addXP(k, 2); go(); }; }
       if (s.t === 'quiz') {
         var tries = 0;
@@ -453,7 +539,8 @@
         '<div class="lx-done-cta">' + (nx ? '<a class="btn" href="#/l/' + nx.l.id + '">' + (nx.locked ? icon('lock') + ' ' : '') + 'Next: ' + esc(nx.l.title) + '<span class="arrow" aria-hidden="true">&rarr;</span></a>' : '') +
         '<a class="btn ghost" href="#/">Back to your path</a></div></div>';
       if (!S.token) h += '<div class="lx-save">' + saveForm('Keep your progress', 'You have done ' + Object.keys(S.p.done).length + ' lesson' + (Object.keys(S.p.done).length > 1 ? 's' : '') + '. Add your email so it is saved to your account and works on any device. No password.') + '</div>';
-      $app.innerHTML = chrome(h, { narrow: true }); bindChrome(); bindSave();
+      $app.innerHTML = chrome(h, { narrow: true, nav: L.id }); bindChrome(); bindSave();
+      window.scrollTo(0, 0);
       if (S.voice) speak('Lesson complete. Nice work.', S.outline.voice && S.outline.voice.done);
     }
     draw();
@@ -461,7 +548,7 @@
 
   function viewLocked(info) {
     $app.innerHTML = chrome('<div class="lx-lock"><div class="lx-burst lock">' + icon('lock') + '</div><p class="eyebrow">' + esc(info.m.title) + '</p><h1>' + esc(info.l.title) + '</h1><p class="sub">' + esc(info.l.summary) + '</p>' +
-      '<p>This lesson is part of the full course. ' + (S.me ? '' : 'Already bought it? <a href="#/join">Sign in</a>.') + '</p><div class="lx-done-cta"><a class="btn" href="#/unlock">Unlock the full course<span class="arrow" aria-hidden="true">&rarr;</span></a><a class="btn ghost" href="#/">Back to your path</a></div></div>', { narrow: true });
+      '<p>This lesson is part of the full course. ' + (S.me ? '' : 'Already bought it? <a href="#/join">Sign in</a>.') + '</p><div class="lx-done-cta"><a class="btn" href="#/unlock">Unlock the full course<span class="arrow" aria-hidden="true">&rarr;</span></a><a class="btn ghost" href="#/">Back to your path</a></div></div>', { narrow: true, nav: info.l.id });
     bindChrome(); track('course_paywall_seen', { lesson: info.l.id });
   }
   function viewSoon(info) {
@@ -543,7 +630,7 @@
   function viewJoin() {
     if (S.token) { location.hash = '#/'; return; }
     $app.innerHTML = chrome('<div class="lx-joinwrap">' + saveForm('Save your progress', 'Enter your email to keep your lessons, XP and Playbook in your account. Use the same email on any device to carry on. No password.') + '</div>', { narrow: true });
-    bindChrome(); bindSave(function () { location.hash = S.p.prefs ? '#/' : '#/start'; });
+    bindChrome(); bindSave(function () { location.hash = '#/'; });
   }
   function viewRedeem(link) {
     $app.innerHTML = chrome('<div class="lx-loading">Signing you in&hellip;</div>', { narrow: true });
@@ -650,6 +737,7 @@
     if ((m = h.match(/^\/l\/([\w-]+)/))) return viewLesson(m[1]);
     if ((m = h.match(/^\/in\/(.+)$/))) return viewRedeem(m[1]);
     if (h === '/start') return viewStart();
+    if (h === '/intro') return viewIntro();
     if (h === '/join') return viewJoin();
     if (h === '/playbook') return viewPlaybook();
     if (h === '/cert') return viewCert(false);
@@ -659,11 +747,18 @@
     return viewDash();
   }
 
+  // One lost request on a weak connection should not stop the course: try again, a little later each time.
+  function outline(tries) {
+    return fetch(API + '?action=outline').then(function (r) { if (!r.ok) throw new Error('outline ' + r.status); return r.json(); }).catch(function (e) {
+      if (tries <= 1) throw e;
+      return new Promise(function (ok) { setTimeout(ok, (5 - tries) * 900); }).then(function () { return outline(tries - 1); });
+    });
+  }
   function boot() {
     S.voice = localStorage.getItem(LS_VOICE) === '1';
     S.token = localStorage.getItem(LS_TOKEN);
-    S.p = loadLocal();
-    var o = fetch(API + '?action=outline').then(function (r) { return r.json(); });
+    S.p = freshen(loadLocal());
+    var o = outline(4);
     var who = S.token ? api('me') : Promise.resolve(null);
     Promise.all([o, who]).then(function (res) {
       S.outline = res[0];
@@ -676,7 +771,7 @@
       window.addEventListener('hashchange', route);
       route();
     }).catch(function () {
-      $app.innerHTML = '<div class="lx-empty"><h2>The course could not load.</h2><p>Check your connection and refresh the page.</p></div>';
+      $app.innerHTML = '<div class="lx-empty"><h2>The course could not load.</h2><p>Check your connection, then try again.</p><button class="btn" onclick="location.reload()">Try again</button></div>';
     });
   }
   boot();
