@@ -282,10 +282,12 @@
         pairs.push([el.name === 'email' ? 'email' : name, el.value]);
         lines.push(el.tagName === 'TEXTAREA' ? name + '\n' + el.value : name + ': ' + el.value);
       });
+      pairs.push(['Page', location.pathname + location.search]);
       var subject = form.getAttribute('data-form-subject');
       var btn = $('button[type="submit"]', form);
       if (btn) { btn.disabled = true; btn.firstChild.textContent = 'Sending'; }
       send(subject, pairs).then(function () {
+        if (typeof gtag === 'function') gtag('event', 'generate_lead', { item: form.id, page: location.pathname, src: src });
         said(form, 'Received. We will reply to ' + (sender ? sender.split(' ')[0] : 'you') +
           ' within a working day.');
       }).catch(function () {
@@ -594,6 +596,12 @@
         });
     });
   }
+
+  /* WhatsApp taps count as leads too, so ads can be judged on them. */
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href*="wa.me/"]');
+    if (a && typeof gtag === 'function') gtag('event', 'whatsapp_click', { page: location.pathname, src: src });
+  });
 
   /* --- Landing pages: seat availability ---------------------------------
      No timers here. The scarcity is the seat count, which is a standing fact
