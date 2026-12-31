@@ -2,6 +2,61 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
+      "source": "/02-artist-manager",
+      "destination": "/for/artists",
+      "permanent": true
+    },
+    {
+      "source": "/03-boutique-retail",
+      "destination": "/for/boutiques",
+      "permanent": true
+    },
+    {
+      "source": "/04-lodge-tourism",
+      "destination": "/for/lodges",
+      "permanent": true
+    },
+    {
+      "source": "/05-law-firm",
+      "destination": "/for/lawyers",
+      "permanent": true
+    },
+    {
+      "source": "/06-fitness-studio",
+      "destination": "/for/gyms",
+      "permanent": true
+    },
+    {
+      "source": "/07-food-agro",
+      "destination": "/for/food-brands",
+      "permanent": true
+    },
+    {
+      "source": "/08-private-college",
+      "destination": "/for/colleges",
+      "permanent": true
+    },
+    {
+      "source": "/09-real-estate",
+      "destination": "/for/estate-agents",
+      "permanent": true
+    },
+    {
+      "source": "/10-ngo-civic",
+      "destination": "/for/ngos",
+      "permanent": true
+    },
+    {
+      "source": "/01-finance-exec",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/for",
+      "destination": "/",
+      "permanent": false
+    },
+    {
       "source": "/academy",
       "destination": "/learn",
       "permanent": false
